@@ -2,28 +2,30 @@
 <html>
 <head>
     <style> 
-        body { margin: 0; background: #000; font-family: sans-serif; overflow: hidden; } 
+        body { margin: 0; background: #000; font-family: "Courier New", Courier, monospace; overflow: hidden; } 
         
+        /* The Hover Box */
         #info-panel {
             position: absolute;
             top: 20px;
             right: 20px;
-            width: 300px;
-            padding: 20px;
-            background: rgba(0, 0, 0, 0.85);
+            width: 280px;
+            padding: 15px;
+            background: rgba(0, 20, 0, 0.9); /* Darker background for contrast */
             border: 1px solid #00ff41;
-            box-shadow: 0 0 15px rgba(0, 255, 65, 0.3);
+            box-shadow: 0 0 20px rgba(0, 255, 65, 0.2);
             color: #00ff41;
-            border-radius: 8px;
-            pointer-events: none; 
+            border-radius: 4px;
+            pointer-events: none; /* Allows mouse to pass through */
             opacity: 0; 
-            transition: opacity 0.3s;
+            transition: opacity 0.2s; /* Fast fade in/out */
             z-index: 100;
         }
 
-        h2 { margin-top: 0; color: white; text-transform: uppercase; letter-spacing: 2px; font-size: 18px;}
-        .data-row { margin-bottom: 8px; font-size: 14px; border-bottom: 1px solid #333; padding-bottom: 4px;}
-        .label { color: #888; font-weight: bold; margin-right: 10px;}
+        h2 { margin-top: 0; margin-bottom: 10px; color: white; font-size: 16px; border-bottom: 1px solid #00ff41; padding-bottom: 5px;}
+        .data-row { margin-bottom: 6px; font-size: 13px; }
+        .label { color: #888; font-weight: bold; margin-right: 5px;}
+        .val { color: #fff; font-weight: bold;}
     </style>
     
     <script src="https://unpkg.com/globe.gl"></script>
@@ -32,19 +34,19 @@
     <div id="globeViz"></div>
 
     <div id="info-panel">
-        <h2>Live Threat Data</h2>
-        <div class="data-row"><span class="label">ORIGIN:</span> <span id="src">...</span></div>
-        <div class="data-row"><span class="label">TARGET:</span> <span id="dst">...</span></div>
-        <div class="data-row"><span class="label">TYPE:</span> <span id="type">...</span></div>
-        <div class="data-row"><span class="label">BANDWIDTH:</span> <span id="sev">...</span></div>
+        <h2>⚠️ INTERCEPTED PACKET</h2>
+        <div class="data-row"><span class="label">SOURCE:</span> <span id="src" class="val">...</span></div>
+        <div class="data-row"><span class="label">TARGET:</span> <span id="dst" class="val">...</span></div>
+        <div class="data-row"><span class="label">VECTOR:</span> <span id="type" class="val">...</span></div>
+        <div class="data-row"><span class="label">SIZE:</span> <span id="sev" class="val">...</span></div>
     </div>
 
     <script>
         // -- CONFIGURATION --
-        const MAX_ARCS = 60; // Keep this number reasonable to avoid lag
+        const MAX_ARCS = 50; 
         
-        const countries = ["USA", "China", "Russia", "Germany", "Brazil", "India", "North Korea", "UK", "France", "Japan"];
-        const threats = ["DDoS Botnet", "SQL Injection", "Ransomware", "Brute Force", "Malware Payload", "Zero-Day Exploit"];
+        const countries = ["USA", "China", "Russia", "Germany", "Brazil", "India", "North Korea", "UK", "France", "Japan", "Iran", "Israel"];
+        const threats = ["UDP Flood", "SQL Injection", "Ransomware", "SSH Brute Force", "Syn Flood", "Zero-Day"];
 
         // 1. Setup Globe
         const globe = Globe()
@@ -52,72 +54,64 @@
             .globeImageUrl('https://unpkg.com/three-globe/example/img/earth-night.jpg')
             .pointOfView({ altitude: 2.2 });
 
-        // Storage for our active attacks
+        // Enable auto-rotation
+        globe.controls().autoRotate = true;
+        globe.controls().autoRotateSpeed = 0.6;
+
         let activeAttacks = [];
 
-        // 2. Helper: Create a single random attack
+        // 2. Generator Function
         function generateAttack() {
-            const srcCountry = countries[Math.floor(Math.random() * countries.length)];
-            const dstCountry = countries[Math.floor(Math.random() * countries.length)];
-            const threatType = threats[Math.floor(Math.random() * threats.length)];
-
             return {
-                // Random coordinates
                 startLat: (Math.random() - 0.5) * 160,
                 startLng: (Math.random() - 0.5) * 360,
                 endLat: (Math.random() - 0.5) * 160,
                 endLng: (Math.random() - 0.5) * 360,
-                
-                // Visuals
                 color: ['#ff0000', '#ff4000', '#00ff41', '#00ffff'][Math.floor(Math.random() * 4)],
-                
-                // Data
-                src: srcCountry,
-                dst: dstCountry,
-                type: threatType,
-                severity: (Math.floor(Math.random() * 500) + 10) + " Mbps"
+                src: countries[Math.floor(Math.random() * countries.length)],
+                dst: countries[Math.floor(Math.random() * countries.length)],
+                type: threats[Math.floor(Math.random() * threats.length)],
+                severity: (Math.floor(Math.random() * 900) + 50) + " Mbps"
             };
         }
 
-        // 3. Initialize with some data
-        activeAttacks = Array(20).fill().map(generateAttack);
-        updateGlobe();
+        // 3. Initialize & Loop
+        activeAttacks = Array(15).fill().map(generateAttack);
+        globe.arcsData(activeAttacks);
 
-        // 4. The Loop: Add new attacks constantly
         setInterval(() => {
-            // Add 1 new attack
             activeAttacks.push(generateAttack());
-            
-            // Remove old ones to keep browser happy
-            if (activeAttacks.length > MAX_ARCS) {
-                activeAttacks.shift(); // Remove the oldest
-            }
-            
-            updateGlobe();
-        }, 800); // Add a new line every 0.8 seconds
-
-        function updateGlobe() {
+            if (activeAttacks.length > MAX_ARCS) activeAttacks.shift();
             globe.arcsData(activeAttacks);
-        }
+        }, 1000);
 
-        // 5. Visual Settings (The "Doesn't Disappear" Fix)
+        // 4. Visuals & Interaction
         globe
             .arcColor('color')
-            .arcStroke(0.6)         // Line thickness
-            .arcDashLength(0.4)     // Length of the laser beam (0.4 = 40% of the line)
-            .arcDashGap(0.2)        // Gap between beams (Lower = More beams, less empty space)
-            .arcDashAnimateTime(1500) // Speed (Lower = Faster)
+            .arcStroke(1.0)          // Thicker lines are easier to hover
+            .arcDashLength(0.4)
+            .arcDashGap(0.2)
+            .arcDashAnimateTime(1500)
             
-            // Interaction
-            .onArcClick(d => {
-                document.getElementById('src').innerText = d.src;
-                document.getElementById('dst').innerText = d.dst;
-                document.getElementById('type').innerText = d.type;
-                document.getElementById('sev').innerText = d.severity;
-                document.getElementById('info-panel').style.opacity = 1;
-            })
-            .onGlobeClick(() => {
-                document.getElementById('info-panel').style.opacity = 0;
+            // THE HOVER LOGIC
+            .onArcHover(d => {
+                const panel = document.getElementById('info-panel');
+                
+                if (d) {
+                    // MOUSE IS ON A LINE
+                    globe.controls().autoRotate = false; // Freeze the globe
+                    
+                    document.getElementById('src').innerText = d.src;
+                    document.getElementById('dst').innerText = d.dst;
+                    document.getElementById('type').innerText = d.type;
+                    document.getElementById('sev').innerText = d.severity;
+                    
+                    panel.style.opacity = 1; // Show box
+                } else {
+                    // MOUSE LEFT THE LINE
+                    globe.controls().autoRotate = true; // Resume spinning
+                    panel.style.opacity = 0; // Hide box
+                }
             });
             
     </script>
