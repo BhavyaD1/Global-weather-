@@ -2,215 +2,220 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>ATMOS // WEATHER</title>
-    <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@300;500;700&family=Roboto+Mono:wght@400;700&display=swap" rel="stylesheet">
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <title>ATMOS // PLANETARY</title>
+    <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;600;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/globe.gl"></script>
     
     <style>
-        /* --- BOLD VISUAL STYLE --- */
-        :root {
-            --bg-color: #050505;
-            --card-bg: rgba(255, 255, 255, 0.05);
-            --accent: #FFD700; /* Gold */
-            --text-main: #ffffff;
-            --text-dim: #888888;
+        /* --- GLOBAL & HOLOGRAPHIC STYLE --- */
+        body { margin: 0; padding: 0; background: #000; overflow: hidden; font-family: 'Rajdhani', sans-serif; color: #fff; }
+
+        /* --- UI OVERLAY --- */
+        #ui-layer {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none; /* Let clicks pass through to the globe */
+            z-index: 10;
         }
 
-        body {
-            background-color: var(--bg-color);
-            color: var(--text-main);
-            font-family: 'Oswald', sans-serif; /* Bold, tall font */
-            margin: 0;
-            height: 100vh;
+        /* --- SEARCH BAR --- */
+        .search-container {
+            position: absolute;
+            top: 30px; left: 50%;
+            transform: translateX(-50%);
+            pointer-events: auto;
             display: flex;
-            justify-content: center;
-            align-items: center;
-            overflow: hidden;
-            background: radial-gradient(circle at top right, #1a1a1a 0%, #000000 100%);
+            gap: 10px;
         }
 
-        .container {
-            width: 90%;
-            max-width: 1000px;
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 20px;
-        }
-
-        /* --- LEFT SIDE: BIG DATA --- */
-        .weather-main {
-            padding: 40px;
-            background: var(--card-bg);
-            border-left: 5px solid var(--accent);
-            backdrop-filter: blur(10px);
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-        }
-
-        .city-label {
-            font-family: 'Roboto Mono', monospace;
-            color: var(--text-dim);
-            letter-spacing: 2px;
-            font-size: 0.9rem;
-            margin-bottom: 10px;
-        }
-
-        .temp-big {
-            font-size: 8rem;
-            line-height: 1;
-            font-weight: 700;
-        }
-
-        .condition-text {
-            font-size: 2.5rem;
+        input {
+            background: rgba(0, 20, 40, 0.8);
+            border: 1px solid #00ffcc;
+            color: #00ffcc;
+            padding: 12px 20px;
+            font-family: 'Rajdhani', sans-serif;
+            font-size: 1.2rem;
             text-transform: uppercase;
-            color: var(--accent);
-            margin-bottom: 20px;
+            width: 300px;
+            outline: none;
+            box-shadow: 0 0 15px rgba(0, 255, 204, 0.2);
         }
 
-        .details-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 20px;
-            margin-top: 30px;
-            font-family: 'Roboto Mono', monospace;
+        button {
+            background: #00ffcc;
+            border: none;
+            color: #000;
+            padding: 10px 20px;
+            font-weight: bold;
+            font-family: 'Rajdhani', sans-serif;
+            font-size: 1.2rem;
+            cursor: pointer;
+            text-transform: uppercase;
+        }
+        button:hover { background: #fff; box-shadow: 0 0 20px #00ffcc; }
+
+        /* --- WEATHER CARD (HUD) --- */
+        #weather-card {
+            position: absolute;
+            bottom: 50px; left: 50px;
+            width: 350px;
+            background: rgba(10, 10, 10, 0.85);
+            border-left: 4px solid #00ffcc;
+            backdrop-filter: blur(8px);
+            padding: 25px;
+            pointer-events: auto;
+            transform: translateX(-150%); /* Hidden initially */
+            transition: transform 0.5s cubic-bezier(0.4, 0.0, 0.2, 1);
         }
 
-        .detail-item .label { color: var(--text-dim); font-size: 0.8rem; }
-        .detail-item .value { font-size: 1.2rem; font-weight: bold; }
+        #weather-card.visible { transform: translateX(0); }
 
-        /* --- RIGHT SIDE: FUTURE CHART --- */
-        .forecast-card {
-            background: var(--card-bg);
-            padding: 20px;
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-            border: 1px solid #222;
-        }
+        .location-title { font-size: 2rem; font-weight: 700; text-transform: uppercase; margin: 0; line-height: 1; }
+        .coords { color: #888; font-size: 0.9rem; margin-bottom: 20px; font-family: monospace; }
+        
+        .temp-display { font-size: 4rem; font-weight: 700; color: #00ffcc; line-height: 1; }
+        .condition { font-size: 1.5rem; text-transform: uppercase; letter-spacing: 2px; margin-bottom: 20px; }
 
-        .chart-container {
-            position: relative;
-            height: 300px;
-            width: 100%;
-        }
+        .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; border-top: 1px solid #333; padding-top: 15px; }
+        .stat-label { color: #666; font-size: 0.8rem; }
+        .stat-val { font-size: 1.2rem; }
 
-        /* --- RESPONSIVE --- */
-        @media (max-width: 768px) {
-            .container { grid-template-columns: 1fr; overflow-y: scroll; display: block; height: auto; padding: 20px 0; }
-            .temp-big { font-size: 5rem; }
+        /* --- LOADING SPINNER --- */
+        #loader {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            color: #00ffcc; font-size: 1.5rem; letter-spacing: 5px; opacity: 0; pointer-events: none;
         }
     </style>
 </head>
 <body>
 
-    <div class="container">
-        <div class="weather-main">
-            <div class="city-label">LIVE FEED // AHMEDABAD, IN</div>
-            <div class="temp-big" id="temp">--°</div>
-            <div class="condition-text" id="condition">SCANNING...</div>
+    <div id="globeViz"></div>
 
-            <div class="details-grid">
-                <div class="detail-item">
-                    <div class="label">HUMIDITY</div>
-                    <div class="value" id="humidity">--%</div>
+    <div id="ui-layer">
+        
+        <div class="search-container">
+            <input type="text" id="cityInput" placeholder="ENTER SECTOR / CITY..." onkeypress="handleEnter(event)">
+            <button onclick="searchCity()">SCAN</button>
+        </div>
+
+        <div id="loader">ACQUIRING TARGET...</div>
+
+        <div id="weather-card">
+            <div class="location-title" id="ui-city">UNKNOWN</div>
+            <div class="coords" id="ui-country">SECTOR 00</div>
+            
+            <div class="temp-display" id="ui-temp">--°</div>
+            <div class="condition" id="ui-condition">--</div>
+
+            <div class="stats-grid">
+                <div>
+                    <div class="stat-label">HUMIDITY</div>
+                    <div class="stat-val" id="ui-humidity">--%</div>
                 </div>
-                <div class="detail-item">
-                    <div class="label">WIND SPEED</div>
-                    <div class="value" id="wind">-- km/h</div>
+                <div>
+                    <div class="stat-label">WIND VELOCITY</div>
+                    <div class="stat-val" id="ui-wind">-- km/h</div>
                 </div>
             </div>
         </div>
 
-        <div class="forecast-card">
-            <div class="city-label">24-HOUR TRAJECTORY</div>
-            <div class="chart-container">
-                <canvas id="forecastChart"></canvas>
-            </div>
-        </div>
     </div>
 
     <script>
-        // WMO Weather Codes translator
-        function getWeatherStatus(code) {
-            const codes = {
-                0: "Clear Sky", 1: "Mainly Clear", 2: "Partly Cloudy", 3: "Overcast",
-                45: "Foggy", 48: "Rime Fog",
-                51: "Light Drizzle", 53: "Drizzle", 55: "Heavy Drizzle",
-                61: "Light Rain", 63: "Rainy", 65: "Heavy Rain",
-                80: "Rain Showers", 95: "Thunderstorm"
-            };
-            return codes[code] || "Unknown";
-        }
+        // --- 1. SETUP THE GLOBE ---
+        // We use a "Night Lights" texture for that bold look
+        const world = Globe()
+            .globeImageUrl('//unpkg.com/three-globe/example/img/earth-night.jpg')
+            .backgroundImageUrl('//unpkg.com/three-globe/example/img/night-sky.png')
+            .showAtmosphere(true)
+            .atmosphereColor('#00ffcc')
+            .atmosphereAltitude(0.2)
+            (document.getElementById('globeViz'));
 
-        async function initWeather() {
+        // Config
+        const WMO_CODES = {
+            0: "Clear Sky", 1: "Mainly Clear", 2: "Partly Cloudy", 3: "Overcast",
+            45: "Fog", 48: "Rime Fog", 51: "Drizzle", 61: "Rain", 63: "Heavy Rain",
+            71: "Snow", 95: "Thunderstorm"
+        };
+
+        // --- 2. SEARCH LOGIC ---
+        function handleEnter(e) { if(e.key === 'Enter') searchCity(); }
+
+        async function searchCity() {
+            const city = document.getElementById('cityInput').value;
+            if(!city) return;
+
+            showLoader(true);
+
             try {
-                const response = await fetch('/api/weather');
-                const data = await response.json();
+                // Step A: Geocode (Find Lat/Lon)
+                const geoRes = await fetch(`/api/geocode?city=${city}`);
+                if(!geoRes.ok) throw new Error("City not found");
+                const loc = await geoRes.json();
 
-                // 1. Update Left Side (Current)
-                document.getElementById('temp').innerText = Math.round(data.current.temperature_2m) + "°";
-                document.getElementById('condition').innerText = getWeatherStatus(data.current.weather_code);
-                document.getElementById('humidity').innerText = data.current.relative_humidity_2m + "%";
-                document.getElementById('wind').innerText = data.current.wind_speed_10m + " km/h";
+                // Step B: Fly Camera to Location
+                world.pointOfView({ lat: loc.lat, lng: loc.lon, altitude: 1.5 }, 2000);
 
-                // 2. Update Right Side (Chart)
-                updateChart(data.hourly);
+                // Step C: Drop a giant glowing pin
+                dropPin(loc.lat, loc.lon, loc.name);
+
+                // Step D: Get Weather
+                const weatherRes = await fetch(`/api/weather?lat=${loc.lat}&lon=${loc.lon}`);
+                const weather = await weatherRes.json();
+
+                // Step E: Update UI
+                updateHUD(loc, weather);
 
             } catch (err) {
-                console.error("Weather System Failure:", err);
+                alert("TARGET NOT FOUND. CHECK SPELLING.");
+                console.error(err);
+            } finally {
+                showLoader(false);
             }
         }
 
-        // --- CHART SETUP ---
-        const ctx = document.getElementById('forecastChart').getContext('2d');
-        let gradient = ctx.createLinearGradient(0, 0, 0, 400);
-        gradient.addColorStop(0, 'rgba(255, 215, 0, 0.5)'); // Gold fade
-        gradient.addColorStop(1, 'rgba(255, 215, 0, 0.0)');
-
-        const weatherChart = new Chart(ctx, {
-            type: 'line',
-            data: {
-                labels: [], // Time
-                datasets: [{
-                    label: 'Temperature (°C)',
-                    data: [],
-                    borderColor: '#FFD700',
-                    backgroundColor: gradient,
-                    borderWidth: 3,
-                    fill: true,
-                    tension: 0.4, // Smooth curves
-                    pointRadius: 0,
-                    pointHoverRadius: 6
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: { legend: { display: false } },
-                scales: {
-                    x: { grid: { display: false }, ticks: { color: '#555', maxTicksLimit: 6 } },
-                    y: { grid: { color: '#222' }, ticks: { color: '#888' } }
-                }
-            }
-        });
-
-        function updateChart(hourly) {
-            // Get next 24 hours only
-            const next24Times = hourly.time.slice(0, 24).map(t => {
-                const date = new Date(t);
-                return date.getHours() + ":00";
-            });
-            const next24Temps = hourly.temperature_2m.slice(0, 24);
-
-            weatherChart.data.labels = next24Times;
-            weatherChart.data.datasets[0].data = next24Temps;
-            weatherChart.update();
+        // --- 3. HELPER FUNCTIONS ---
+        function dropPin(lat, lng, name) {
+            // Add a red glowing cylinder on the location
+            const pinData = [{ lat: lat, lng: lng, size: 0.5, color: '#ff0055' }];
+            
+            world.cylindersData(pinData)
+                .cylinderHeight(0.5)
+                .cylinderRadius(0.5)
+                .cylinderColor(() => '#ff0055');
+                
+            // Add a label floating above it
+            world.labelsData([{ lat: lat, lng: lng, text: name }])
+                .labelColor(() => "#00ffcc")
+                .labelDotRadius(0.5)
+                .labelSize(2.0)
+                .labelAltitude(0.6);
         }
 
-        // Start
-        initWeather();
+        function updateHUD(loc, weather) {
+            const current = weather.current;
+            
+            document.getElementById('ui-city').innerText = loc.name;
+            document.getElementById('ui-country').innerText = loc.country;
+            document.getElementById('ui-temp').innerText = Math.round(current.temperature_2m) + "°";
+            
+            const code = current.weather_code;
+            document.getElementById('ui-condition').innerText = WMO_CODES[code] || "UNKNOWN";
+            
+            document.getElementById('ui-humidity').innerText = current.relative_humidity_2m + "%";
+            document.getElementById('ui-wind').innerText = current.wind_speed_10m + " km/h";
+
+            document.getElementById('weather-card').classList.add('visible');
+        }
+
+        function showLoader(show) {
+            document.getElementById('loader').style.opacity = show ? '1' : '0';
+        }
+
+        // Auto-rotate slowly
+        world.controls().autoRotate = true;
+        world.controls().autoRotateSpeed = 0.5;
     </script>
 </body>
 </html>
