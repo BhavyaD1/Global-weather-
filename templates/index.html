@@ -2,27 +2,28 @@
 <html>
 <head>
     <style> 
-        body { margin: 0; background: #000; font-family: sans-serif; } 
+        body { margin: 0; background: #000; font-family: sans-serif; overflow: hidden; } 
         
-        /* The floating info box */
         #info-panel {
             position: absolute;
             top: 20px;
             right: 20px;
             width: 300px;
             padding: 20px;
-            background: rgba(0, 0, 0, 0.8);
-            border: 1px solid #00ff41; /* Hacker Green border */
+            background: rgba(0, 0, 0, 0.85);
+            border: 1px solid #00ff41;
+            box-shadow: 0 0 15px rgba(0, 255, 65, 0.3);
             color: #00ff41;
             border-radius: 8px;
-            pointer-events: none; /* Let clicks pass through if not interacting */
-            opacity: 0; /* Hidden by default */
+            pointer-events: none; 
+            opacity: 0; 
             transition: opacity 0.3s;
+            z-index: 100;
         }
 
-        h2 { margin-top: 0; color: white; text-transform: uppercase; letter-spacing: 2px;}
-        .data-row { margin-bottom: 10px; font-size: 14px; }
-        .label { color: #888; font-weight: bold; }
+        h2 { margin-top: 0; color: white; text-transform: uppercase; letter-spacing: 2px; font-size: 18px;}
+        .data-row { margin-bottom: 8px; font-size: 14px; border-bottom: 1px solid #333; padding-bottom: 4px;}
+        .label { color: #888; font-weight: bold; margin-right: 10px;}
     </style>
     
     <script src="https://unpkg.com/globe.gl"></script>
@@ -31,76 +32,94 @@
     <div id="globeViz"></div>
 
     <div id="info-panel">
-        <h2>Threat Detected</h2>
-        <div class="data-row"><span class="label">ORIGIN:</span> <span id="src">Unknown</span></div>
-        <div class="data-row"><span class="label">TARGET:</span> <span id="dst">Unknown</span></div>
-        <div class="data-row"><span class="label">TYPE:</span> <span id="type">Unknown</span></div>
-        <div class="data-row"><span class="label">SEVERITY:</span> <span id="sev">Critical</span></div>
+        <h2>Live Threat Data</h2>
+        <div class="data-row"><span class="label">ORIGIN:</span> <span id="src">...</span></div>
+        <div class="data-row"><span class="label">TARGET:</span> <span id="dst">...</span></div>
+        <div class="data-row"><span class="label">TYPE:</span> <span id="type">...</span></div>
+        <div class="data-row"><span class="label">BANDWIDTH:</span> <span id="sev">...</span></div>
     </div>
 
     <script>
-        // Fake data generators
-        const countries = ["USA", "China", "Russia", "Germany", "Brazil", "India", "North Korea", "UK"];
-        const threats = ["DDoS Botnet", "SQL Injection", "Ransomware Loader", "Brute Force SSH", "XSS Phishing"];
+        // -- CONFIGURATION --
+        const MAX_ARCS = 60; // Keep this number reasonable to avoid lag
+        
+        const countries = ["USA", "China", "Russia", "Germany", "Brazil", "India", "North Korea", "UK", "France", "Japan"];
+        const threats = ["DDoS Botnet", "SQL Injection", "Ransomware", "Brute Force", "Malware Payload", "Zero-Day Exploit"];
 
-        // 1. Setup the Globe
+        // 1. Setup Globe
         const globe = Globe()
             (document.getElementById('globeViz'))
             .globeImageUrl('https://unpkg.com/three-globe/example/img/earth-night.jpg')
-            .pointOfView({ altitude: 2.0 });
+            .pointOfView({ altitude: 2.2 });
 
-        // 2. Generate Data with Details
-        const N = 40; 
-        const arcsData = [...Array(N).keys()].map(() => {
-            // Pick random details
+        // Storage for our active attacks
+        let activeAttacks = [];
+
+        // 2. Helper: Create a single random attack
+        function generateAttack() {
             const srcCountry = countries[Math.floor(Math.random() * countries.length)];
             const dstCountry = countries[Math.floor(Math.random() * countries.length)];
             const threatType = threats[Math.floor(Math.random() * threats.length)];
 
             return {
-                startLat: (Math.random() - 0.5) * 180,
+                // Random coordinates
+                startLat: (Math.random() - 0.5) * 160,
                 startLng: (Math.random() - 0.5) * 360,
-                endLat: (Math.random() - 0.5) * 180,
+                endLat: (Math.random() - 0.5) * 160,
                 endLng: (Math.random() - 0.5) * 360,
-                color: ['red', 'orange', 'cyan', 'magenta'][Math.round(Math.random() * 3)],
                 
-                // DATA Payload (This is what shows when clicked)
+                // Visuals
+                color: ['#ff0000', '#ff4000', '#00ff41', '#00ffff'][Math.floor(Math.random() * 4)],
+                
+                // Data
                 src: srcCountry,
                 dst: dstCountry,
                 type: threatType,
-                severity: Math.floor(Math.random() * 100) + " Gbps"
+                severity: (Math.floor(Math.random() * 500) + 10) + " Mbps"
             };
-        });
+        }
 
-        // 3. Load Data & Add Interaction
+        // 3. Initialize with some data
+        activeAttacks = Array(20).fill().map(generateAttack);
+        updateGlobe();
+
+        // 4. The Loop: Add new attacks constantly
+        setInterval(() => {
+            // Add 1 new attack
+            activeAttacks.push(generateAttack());
+            
+            // Remove old ones to keep browser happy
+            if (activeAttacks.length > MAX_ARCS) {
+                activeAttacks.shift(); // Remove the oldest
+            }
+            
+            updateGlobe();
+        }, 800); // Add a new line every 0.8 seconds
+
+        function updateGlobe() {
+            globe.arcsData(activeAttacks);
+        }
+
+        // 5. Visual Settings (The "Doesn't Disappear" Fix)
         globe
-            .arcsData(arcsData)
             .arcColor('color')
-            .arcDashLength(0.9)
-            .arcDashGap(4)
-            .arcDashAnimateTime(2000)
-            .arcStroke(1.0) // Thicker lines so they are easier to click!
+            .arcStroke(0.6)         // Line thickness
+            .arcDashLength(0.4)     // Length of the laser beam (0.4 = 40% of the line)
+            .arcDashGap(0.2)        // Gap between beams (Lower = More beams, less empty space)
+            .arcDashAnimateTime(1500) // Speed (Lower = Faster)
             
-            // HOVER EFFECT (Shows simple label)
-            .arcLabel(d => `⚠️ ${d.type}: ${d.src} ➝ ${d.dst}`)
-            
-            // CLICK EFFECT (Fills the big panel)
+            // Interaction
             .onArcClick(d => {
-                // 1. Update HTML
                 document.getElementById('src').innerText = d.src;
                 document.getElementById('dst').innerText = d.dst;
                 document.getElementById('type').innerText = d.type;
                 document.getElementById('sev').innerText = d.severity;
-
-                // 2. Show the box
-                const panel = document.getElementById('info-panel');
-                panel.style.opacity = 1;
-                
-                // 3. Zoom camera to the attack (Cinematic effect)
-                globe.pointOfView({ lat: d.startLat, lng: d.startLng, altitude: 1.5 }, 1000);
+                document.getElementById('info-panel').style.opacity = 1;
+            })
+            .onGlobeClick(() => {
+                document.getElementById('info-panel').style.opacity = 0;
             });
-
-        console.log("Interactive Globe Loaded");
+            
     </script>
 </body>
 </html>
