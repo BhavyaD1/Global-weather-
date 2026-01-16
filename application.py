@@ -1,12 +1,11 @@
-from flask import Flask
+from flask import Flask, render_template
 
-# AWS requires the variable to be named 'application'
 application = Flask(__name__)
 
 @application.route('/')
 def home():
-    return "<h1>Hello! This is the Foodie Bot Website running on AWS Beanstalk!</h1>"
+    # This tells Flask to look inside the 'templates' folder for index.html
+    return render_template('index.html')
 
 if __name__ == '__main__':
-    # This allows you to run it locally, but AWS uses the 'application' object directly
     application.run(port=8080)
