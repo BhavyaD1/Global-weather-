@@ -24,8 +24,7 @@
             top: 30px; left: 50%;
             transform: translateX(-50%);
             pointer-events: auto;
-            display: flex;
-            gap: 10px;
+            text-align: center;
         }
 
         input {
@@ -39,20 +38,35 @@
             width: 300px;
             outline: none;
             box-shadow: 0 0 15px rgba(0, 255, 204, 0.2);
+            transition: all 0.3s;
         }
+        
+        input:focus { box-shadow: 0 0 30px rgba(0, 255, 204, 0.5); }
 
         button {
             background: #00ffcc;
             border: none;
             color: #000;
-            padding: 10px 20px;
+            padding: 12px 20px;
             font-weight: bold;
             font-family: 'Rajdhani', sans-serif;
             font-size: 1.2rem;
             cursor: pointer;
             text-transform: uppercase;
+            margin-left: 5px;
         }
         button:hover { background: #fff; box-shadow: 0 0 20px #00ffcc; }
+
+        /* --- SYSTEM STATUS TEXT --- */
+        #system-status {
+            margin-top: 10px;
+            font-size: 0.9rem;
+            letter-spacing: 2px;
+            color: #00ffcc;
+            text-shadow: 0 0 5px #00ffcc;
+            height: 20px; /* Prevent jumping */
+        }
+        .error-text { color: #ff0055 !important; text-shadow: 0 0 5px #ff0055 !important; }
 
         /* --- WEATHER CARD (HUD) --- */
         #weather-card {
@@ -80,10 +94,11 @@
         .stat-label { color: #666; font-size: 0.8rem; }
         .stat-val { font-size: 1.2rem; }
 
-        /* --- LOADING SPINNER --- */
+        /* --- LOADING OVERLAY --- */
         #loader {
             position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
             color: #00ffcc; font-size: 1.5rem; letter-spacing: 5px; opacity: 0; pointer-events: none;
+            transition: opacity 0.3s;
         }
     </style>
 </head>
@@ -94,11 +109,14 @@
     <div id="ui-layer">
         
         <div class="search-container">
-            <input type="text" id="cityInput" placeholder="ENTER SECTOR / CITY..." onkeypress="handleEnter(event)">
-            <button onclick="searchCity()">SCAN</button>
+            <div>
+                <input type="text" id="cityInput" placeholder="ENTER SECTOR / CITY..." onkeypress="handleEnter(event)">
+                <button onclick="searchCity()">SCAN</button>
+            </div>
+            <div id="system-status">SYSTEM READY</div>
         </div>
 
-        <div id="loader">ACQUIRING TARGET...</div>
+        <div id="loader">ACQUIRING SATELLITE DATA...</div>
 
         <div id="weather-card">
             <div class="location-title" id="ui-city">UNKNOWN</div>
@@ -123,7 +141,6 @@
 
     <script>
         // --- 1. SETUP THE GLOBE ---
-        // We use a "Night Lights" texture for that bold look
         const world = Globe()
             .globeImageUrl('//unpkg.com/three-globe/example/img/earth-night.jpg')
             .backgroundImageUrl('//unpkg.com/three-globe/example/img/night-sky.png')
@@ -132,72 +149,99 @@
             .atmosphereAltitude(0.2)
             (document.getElementById('globeViz'));
 
-        // Config
+        // WMO Code Map
         const WMO_CODES = {
             0: "Clear Sky", 1: "Mainly Clear", 2: "Partly Cloudy", 3: "Overcast",
             45: "Fog", 48: "Rime Fog", 51: "Drizzle", 61: "Rain", 63: "Heavy Rain",
             71: "Snow", 95: "Thunderstorm"
         };
 
-        // --- 2. SEARCH LOGIC ---
+        // --- 2. UI HELPERS ---
+        function setStatus(msg, isError = false) {
+            const el = document.getElementById('system-status');
+            el.innerText = msg;
+            if (isError) el.classList.add('error-text');
+            else el.classList.remove('error-text');
+        }
+
+        function showLoader(show) {
+            document.getElementById('loader').style.opacity = show ? '1' : '0';
+        }
+
         function handleEnter(e) { if(e.key === 'Enter') searchCity(); }
 
+        // --- 3. MAIN SEARCH LOGIC ---
         async function searchCity() {
-            const city = document.getElementById('cityInput').value;
-            if(!city) return;
+            const rawCity = document.getElementById('cityInput').value;
+            if(!rawCity) return;
+
+            // CRITICAL FIX: Handle spaces safely (New York -> New%20York)
+            const city = encodeURIComponent(rawCity.trim());
 
             showLoader(true);
+            setStatus(`SCANNING FOR TARGET: ${rawCity.toUpperCase()}...`);
+            document.getElementById('weather-card').classList.remove('visible'); // Hide old card
 
             try {
-                // Step A: Geocode (Find Lat/Lon)
+                // Step A: Geocode
                 const geoRes = await fetch(`/api/geocode?city=${city}`);
-                if(!geoRes.ok) throw new Error("City not found");
                 const loc = await geoRes.json();
 
-                // Step B: Fly Camera to Location
+                if (!geoRes.ok) throw new Error(loc.error || "Geocoding Failed");
+
+                setStatus("TARGET LOCKED. RETRIEVING ATMOSPHERICS...");
+
+                // Step B: Fly Camera
                 world.pointOfView({ lat: loc.lat, lng: loc.lon, altitude: 1.5 }, 2000);
 
-                // Step C: Drop a giant glowing pin
+                // Step C: Drop Pin
                 dropPin(loc.lat, loc.lon, loc.name);
 
                 // Step D: Get Weather
                 const weatherRes = await fetch(`/api/weather?lat=${loc.lat}&lon=${loc.lon}`);
                 const weather = await weatherRes.json();
+                
+                if (!weatherRes.ok) throw new Error(weather.error || "Weather Data Failed");
 
                 // Step E: Update UI
                 updateHUD(loc, weather);
+                setStatus("DATA STREAM ACTIVE");
 
             } catch (err) {
-                alert("TARGET NOT FOUND. CHECK SPELLING.");
                 console.error(err);
+                setStatus("ERROR: " + err.message.toUpperCase(), true);
+                alert("MISSION ABORTED: " + err.message);
             } finally {
                 showLoader(false);
             }
         }
 
-        // --- 3. HELPER FUNCTIONS ---
+        // --- 4. PIN & HUD LOGIC ---
         function dropPin(lat, lng, name) {
-            // Add a red glowing cylinder on the location
-            const pinData = [{ lat: lat, lng: lng, size: 0.5, color: '#ff0055' }];
+            // Remove old data to keep it clean
+            world.cylindersData([]); 
+            world.labelsData([]);
+
+            const pinData = [{ lat: lat, lng: lng, radius: 0.5 }];
             
             world.cylindersData(pinData)
-                .cylinderHeight(0.5)
+                .cylinderHeight(0.8)
                 .cylinderRadius(0.5)
-                .cylinderColor(() => '#ff0055');
+                .cylinderColor(() => '#ff0055')
+                .cylinderOpacity(0.8);
                 
-            // Add a label floating above it
             world.labelsData([{ lat: lat, lng: lng, text: name }])
                 .labelColor(() => "#00ffcc")
                 .labelDotRadius(0.5)
                 .labelSize(2.0)
-                .labelAltitude(0.6);
+                .labelAltitude(1.0);
         }
 
         function updateHUD(loc, weather) {
             const current = weather.current;
             
             document.getElementById('ui-city').innerText = loc.name;
-            document.getElementById('ui-country').innerText = loc.country;
+            document.getElementById('ui-country').innerText = loc.country || "UNKNOWN REGION";
             document.getElementById('ui-temp').innerText = Math.round(current.temperature_2m) + "°";
             
             const code = current.weather_code;
@@ -209,13 +253,9 @@
             document.getElementById('weather-card').classList.add('visible');
         }
 
-        function showLoader(show) {
-            document.getElementById('loader').style.opacity = show ? '1' : '0';
-        }
-
-        // Auto-rotate slowly
+        // Auto-rotate
         world.controls().autoRotate = true;
-        world.controls().autoRotateSpeed = 0.5;
+        world.controls().autoRotateSpeed = 0.3;
     </script>
 </body>
 </html>
