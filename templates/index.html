@@ -2,56 +2,38 @@
 <html>
 <head>
     <style> body { margin: 0; background: #000; } </style>
-    <script src="//unpkg.com/globe.gl"></script>
+    <script src="https://unpkg.com/globe.gl"></script>
 </head>
 <body>
     <div id="globeViz"></div>
 
     <script>
-        // 1. Setup the Globe
+        // 1. Setup the Globe with a slightly brighter texture
         const globe = Globe()
             (document.getElementById('globeViz'))
-            .globeImageUrl('//unpkg.com/three-globe/example/img/earth-night.jpg')
-            .pointOfView({ altitude: 2.5 }); // Start zoomed out
+            .globeImageUrl('https://unpkg.com/three-globe/example/img/earth-night.jpg')
+            .pointOfView({ altitude: 2.0 });
 
-        // 2. Function to generate random "attacks"
-        function getRandomCoords() {
-            return {
-                lat: (Math.random() - 0.5) * 180,
-                lng: (Math.random() - 0.5) * 360
-            };
-        }
+        // 2. Generate Initial Random Data (The "Beams")
+        const N = 30; // Number of beams
+        const arcsData = [...Array(N).keys()].map(() => ({
+            startLat: (Math.random() - 0.5) * 180,
+            startLng: (Math.random() - 0.5) * 360,
+            endLat: (Math.random() - 0.5) * 180,
+            endLng: (Math.random() - 0.5) * 360,
+            color: ['red', 'white', 'blue', 'green'][Math.round(Math.random() * 3)]
+        }));
 
-        // 3. The Loop: Add new arcs every second
-        setInterval(() => {
-            // Generate 3 random attacks
-            const newAttacks = [...Array(3).keys()].map(() => {
-                const src = getRandomCoords();
-                const dst = getRandomCoords();
-                return {
-                    startLat: src.lat, startLng: src.lng,
-                    endLat: dst.lat, endLng: dst.lng,
-                    color: [['red', 'white', 'blue', 'green'][Math.round(Math.random() * 3)]] // Random colors
-                };
-            });
-
-            // Add them to the globe
-            const currentArcs = globe.arcsData();
-            globe.arcsData([...currentArcs, ...newAttacks]);
-
-            // Keep only the last 50 arcs so the browser doesn't crash
-            if (globe.arcsData().length > 50) {
-                globe.arcsData(globe.arcsData().slice(globe.arcsData().length - 50));
-            }
-        }, 1000); // Run every 1000ms (1 second)
-
-        // Configuration for the beams
+        // 3. Load the data immediately (Static Test)
         globe
+            .arcsData(arcsData)
             .arcColor('color')
-            .arcDashLength(0.4)
-            .arcDashGap(4)
-            .arcDashInitialGap(() => Math.random() * 5)
-            .arcDashAnimateTime(1000);
+            .arcDashLength(0.9)     // Long dashes
+            .arcDashGap(4)          // Space between dashes
+            .arcDashAnimateTime(2000) // Speed of animation (lower is faster)
+            .arcStroke(0.5);        // Thickness of the beam
+
+        console.log("Globe loaded with " + N + " beams.");
     </script>
 </body>
 </html>
